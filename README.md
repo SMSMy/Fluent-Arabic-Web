@@ -51,9 +51,9 @@ Perfect Arabic browsing — RTL correction that leaves the layout alone.
 | **اكتشاف تلقائي**      | تُفعَّل حين تبلغ نسبة العربية عتبة تضبطها أنت (افتراضي 15٪)                      |
 | **إصلاح Bidi**         | العربية يمين، والإنجليزية والأرقام والكود تبقى على حالها داخل نفس الفقرة         |
 | **حماية التخطيط**      | لا قلب لـ flex/grid ولا لشريط الأدوات                                            |
-| **ملفات مواقع جاهزة**  | ChatGPT وClaude وGrok وAI Studio وHarness وغيرها — CSS يصمد أمام إعادة رسم React |
-| **التقاط عنصر**        | اضغط على النص المعوج في الصفحة؛ الإضافة تحفظ محدداً مستقراً لهذا الموقع          |
-| **طبيب الموقع**        | يخبرك لماذا لم تُصحَّح الصفحة: عتبة، غياب profile، أو حجب السكربت                |
+| **ملفات مواقع جاهزة**  | ChatGPT وClaude وGrok وGemini وPerplexity وAI Studio وNotebookLM وCopilot وHarness وغيرها — CSS يصمد أمام إعادة رسم React |
+| **التقاط عنصر**        | اضغط على النص المعوج في الصفحة؛ الإضافة تحفظ محدداً مستقراً لهذا الموقع في التخزين المحلي |
+| **طبيب الموقع**        | يكشف نسبة العربية، وجود profile، تعارضات DOM، والترجمة التلقائية مع زر إعادة تطبيق فوري |
 | **Shadow DOM وiframe** | تعمل داخل المكوّنات الحديثة والإطارات المضمّنة                                   |
 | **خطوط عربية**         | تسعة خطوط، منها ثمانية تايبفيس وخطوط عام الشعر والجمل والحرف                     |
 | **قوائم مرنة**         | سماح أو تجاهل بنطاق مثل `*.example.com`                                          |
@@ -78,7 +78,7 @@ Perfect Arabic browsing — RTL correction that leaves the layout alone.
 3. من بطاقة الموقع الحالي: **مسموح** (دائماً) أو **ممنوع** (تجاهل هذا النطاق).
 4. اختر الخط وحساسية التعرف إن لزم.
 5. إذا بقي سطر معوجاً في موقع ديناميكي: **التقاط عنصر** ثم انقر النص. يُحفظ الإعداد لهذا الموقع فقط.
-6. إذا لم يحدث شيء: **طبيب الموقع** يعرض السبب (نسبة العربي، وجود ملف موقع، عدد العناصر، وحالة الرقعة الداخلية).
+6. إذا لم يحدث شيء: **طبيب الموقع** يعرض السبب (نسبة العربي، وجود ملف موقع، عدد العناصر، تعارضات DOM، حالة الترجمة الآلية، وحالة الرقعة الداخلية) مع زر إعادة التطبيق الفوري.
 
 ثلاثة أوضاع للمحدد المخصّص: **تلقائي** (حسب المحتوى) · **فرض RTL** · **استثناء LTR** (للكود والمعادلات).
 
@@ -95,19 +95,19 @@ Perfect Arabic browsing — RTL correction that leaves the layout alone.
 | ChatGPT           | `chatgpt.com`                                     |
 | Claude            | `claude.ai`                                       |
 | Gemini            | `gemini.google.com`                               |
-| Microsoft Copilot | `copilot.microsoft.com`                           |
+| DeepSeek          | `chat.deepseek.com`                               |
+| Microsoft Copilot | `copilot.com` · `copilot.microsoft.com`        |
 | Perplexity        | `perplexity.ai`                                   |
-| NotebookLM        | `notebooklm.google.com`                           |
+| NotebookLM        | `notebook.google.com` · `notebooklm.google.com`   |
 | DeepSeek Harness  | `127.0.0.1` · `localhost` (المنفذ 3080 افتراضياً) |
 
 **تواصل وعمل**
 
-| الموقع       | النطاق             |
-| ------------ | ------------------ |
-| Slack        | `app.slack.com`    |
-| Discord      | `discord.com`      |
-| WhatsApp Web | `web.whatsapp.com` |
-| Notion       | `notion.so`        |
+| الموقع       | النطاق                          |
+| ------------ | ------------------------------- |
+| Slack        | `app.slack.com`                 |
+| WhatsApp Web | `web.whatsapp.com`              |
+| Notion       | `notion.so` · `notion.com`      |
 
 **ويب عام**
 
@@ -156,22 +156,22 @@ git clone https://github.com/SMSMy/Fluent-Arabic-Web.git
 - تصدير/استيراد الإعدادات ملف JSON محلي أنت من يحفظه.
 - السياسة الكاملة: **[صفحة الخصوصية](https://smsmy.github.io/Fluent-Arabic-Web/privacy.html)** · [نسخة Markdown](https://smsmy.github.io/Fluent-Arabic-Web/PRIVACY.md) — وهي الرابط المُعلن في متجر كروم، والصفحة المنسَّقة مُولَّدة منها بـ `npm run build:privacy`.
 
-## ما الجديد في 4.2
+## ما الجديد في 4.4
 
-- ملفات جاهزة لـ Grok وAI Studio وCopilot وDiscord وNotion وDeepSeek Harness
-- التقاط عنصر وطبيب الموقع من النافذة المنبثقة
-- مقاومة المواقع التي تمسح `dir` بعد الرسم (AI Studio وأشباهها)
-- تصحيح القوائم المتداخلة حسب المحتوى العربي
-- خطوط WOFF2 أخف، ومظهر فاتح/داكن للنافذة
-- اختبارات آلية على صفحات ثابتة (`npm test`)
-
-**التالي:** تحديث ملفات المواقع عن بُعد حتى لا تنتظر مراجعة المتجر عند تغيّر كلاسات موقع.
+- **إيقاف الارتجاف وإعادة الحقن (P0):** إصلاح شرط `selfHealInjectedStyles`، تثبيت أنماط الموقع أثناء البث والترجمة التلقائية (Google & Edge Translator)، إضافة **كاسر الدائرة (Loop Breaker)**، وحماية التبويبات الخلفية من تجمّد `fluent-rtl-freeze`
+- **حماية الأيقونات والأقواس:** منع سقوط أيقونات Material / `.google-symbols` / `.luminous-icon` إلى `monospace` (NotebookLM وAI Studio)، وحل تكسّر الأقواس في Gemini والترقية إلى `unicode-bidi: isolate`
+- **دعم الجداول وحماية قوائم البطاقات:** دعم الجداول العربية (`table`/`th`/`td`) وقوائم `flex` العمودية، ومنع قلب قوائم المستودعات والبطاقات مثل `#user-repositories-list` في GitHub
+- **تحديث 21 ملفّ موقع:** تحديث ChatGPT وGrok وDeepSeek وGemini وPerplexity وYouTube (`yt-searchbox`) وCopilot (`copilot.com`) وNotebookLM (`notebook.google.com`) وNotion (`notion.com`) ضمن مصفوفة المواقع الجاهزة
+- **طبيب الموقع المطوّر وتقليص الحزمة:** عداد تعارضات DOM، وسم `(مترجمة)` وزر إعادة التطبيق الفوري، نقل `perSite` إلى `chrome.storage.local` و`tabRTLStatus` إلى `chrome.storage.session`، واستبدال خط أيقونات الـ Popup بـ SVG مضمّن مع استبعاد `.otf` غير المستخدمة لتقليص الحزمة إلى **~2.95 MB**
+- **110 اختبارات آلية (`npm test`)** مع تحقق فعلي عبر Headless Chromium
 
 ## للمطوّرين
 
 ```bash
-npm test           # كاشف Bidi، الملفات الجاهزة، المحددات، النافذة
-npm run build:popup
+npm test              # كاشف Bidi، الملفات الجاهزة، المحددات، النافذة، وانحدار v4.4
+npm run build:popup   # بناء CSS الخاص بالنافذة المنبثقة محلياً
+npm run build:docs    # توليد docs/index.html و docs/privacy.html و docs/site.css
+npm run pack          # إنتاج حزمة المتجر dist/fluent-arabic-web-<version>.zip
 ```
 
 | الملف                         | الدور                              |
@@ -194,8 +194,8 @@ npm run build:popup
 **الكود انعكس.**  
 أضف المحدد في وضع **استثناء LTR**، أو تأكد أن الملف الجاهز يستثني `pre`/`code`. لا تستخدم فرض RTL على الصفحة كلها.
 
-**قروك / AI Studio / Harness.**  
-لها ملفات جاهزة في 4.3. إن كسر تحديث الواجهة شيئاً: التقاط عنصر على الصندوق أو فقرة الرد.
+**قروك / NotebookLM / AI Studio / Harness.**  
+لها ملفات جاهزة ومحدّثة في 4.4. إن كسر تحديث الواجهة شيئاً: استخدم طبيب الموقع أو التقاط عنصر على الصندوق أو فقرة الرد.
 
 **localhost.**  
 Harness يُطابق `127.0.0.1` و`localhost`. القواعد لا تُطبَّق إلا بوجود سمات الواجهة الخاصة به.
@@ -222,8 +222,8 @@ Harness يُطابق `127.0.0.1` و`localhost`. القواعد لا تُطبَّ
 
 **Use:** auto-detect (adjustable threshold) or `Alt+Shift+A`. Per-site allow/deny lists (`*.example.com`). **Pick an element** to save a stable selector. **Site doctor** explains misses (Arabic ratio, missing profile, CSP). Optional Arabic fonts. Settings stay in `chrome.storage` — no accounts, no telemetry, no page content leaves the machine.
 
-**Built-in profiles** (CSS that survives React re-renders, code excluded): Grok, DeepSeek, Google AI Studio, ChatGPT, Claude, Gemini, Copilot, Perplexity, NotebookLM, DeepSeek Harness (`localhost` / `127.0.0.1:3080`), Slack, Discord, WhatsApp Web, Notion, plus YouTube, X, Facebook, Google, Gmail, Reddit, LinkedIn, GitHub.
+**Built-in profiles** (CSS that survives React re-renders, code excluded): Grok, DeepSeek, Google AI Studio, ChatGPT, Claude, Gemini, Copilot, Perplexity, NotebookLM, DeepSeek Harness (`localhost` / `127.0.0.1:3080`), Slack, WhatsApp Web, Notion, plus YouTube, X, Facebook, Google, Gmail, Reddit, LinkedIn, GitHub.
 
-**Dev:** `npm test` · `npm run build:popup` · MIT.
+**Dev:** `npm test` · `npm run build:popup` · `npm run build:docs` · `npm run pack` · MIT.
 
 </div>

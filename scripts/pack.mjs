@@ -18,18 +18,36 @@ const targetZip = path.join(distDir, `fluent-arabic-web-${version}.zip`);
 const tempZip = path.join(distDir, `fluent-arabic-web-${version}.tmp-${Date.now()}.zip`);
 const stagingDir = path.join(distDir, `.staging-${Date.now()}`);
 
-function copyRecursive(src, dest) {
+function copyRecursive(src, dest, filterFn) {
   if (!fs.existsSync(src)) return;
   const stat = fs.statSync(src);
   if (stat.isDirectory()) {
     fs.mkdirSync(dest, { recursive: true });
     for (const file of fs.readdirSync(src)) {
-      copyRecursive(path.join(src, file), path.join(dest, file));
+      copyRecursive(path.join(src, file), path.join(dest, file), filterFn);
     }
   } else {
+    if (filterFn && !filterFn(src)) return;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
   }
+}
+
+const FIXED_ARCHIVE_DATE = new Date('2026-01-01T00:00:00.000Z');
+
+function collectFilesSorted(baseDir, currentDir = baseDir) {
+  const results = [];
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectFilesSorted(baseDir, fullPath));
+    } else if (entry.isFile()) {
+      const relPosix = path.relative(baseDir, fullPath).split(path.sep).join('/');
+      results.push({ fullPath, relPosix });
+    }
+  }
+  return results;
 }
 
 async function pack() {
@@ -52,21 +70,18 @@ async function pack() {
       }
     }
 
-    // 2. المجلدات الأساسية
-    copyRecursive(path.join(rootDir, 'fonts'), path.join(stagingDir, 'fonts'));
+    // 2. المجلدات الأساسية (استبعاد ملفات .otf غير المستخدمة لتقليص الحزمة)
+    copyRecursive(path.join(rootDir, 'fonts'), path.join(stagingDir, 'fonts'), (p) => !p.toLowerCase().endsWith('.otf'));
     copyRecursive(path.join(rootDir, 'icons'), path.join(stagingDir, 'icons'));
     copyRecursive(path.join(rootDir, 'lib'), path.join(stagingDir, 'lib'));
     copyRecursive(path.join(rootDir, 'styles'), path.join(stagingDir, 'styles'));
 
-    // 3. ملفات الـ popup الإنتاجية فقط
+    // 3. ملفات الـ popup الإنتاجية فقط (بدون خط الأيقونات الثقيل بعد استبداله بـ SVG مضمّن)
     const popupStaging = path.join(stagingDir, 'popup');
     fs.mkdirSync(popupStaging, { recursive: true });
     fs.copyFileSync(path.join(rootDir, 'popup', 'popup.html'), path.join(popupStaging, 'popup.html'));
     fs.copyFileSync(path.join(rootDir, 'popup', 'popup.css'), path.join(popupStaging, 'popup.css'));
     fs.copyFileSync(path.join(rootDir, 'popup', 'popup.js'), path.join(popupStaging, 'popup.js'));
-    if (fs.existsSync(path.join(rootDir, 'popup', 'fonts'))) {
-      copyRecursive(path.join(rootDir, 'popup', 'fonts'), path.join(popupStaging, 'fonts'));
-    }
 
     console.log('[Pack] Archiving using pure cross-platform ZipArchive stream...');
 
@@ -82,7 +97,13 @@ async function pack() {
       archive.on('error', reject);
 
       archive.pipe(output);
-      archive.directory(stagingDir, false);
+      for (const item of collectFilesSorted(stagingDir)) {
+        archive.append(fs.readFileSync(item.fullPath), {
+          name: item.relPosix,
+          date: FIXED_ARCHIVE_DATE,
+          mode: 0o644
+        });
+      }
       archive.finalize();
     });
 

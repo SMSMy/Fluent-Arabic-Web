@@ -39,6 +39,10 @@
   var isActive = false;
   var isManualOverride = false;
   var settings = Object.assign({}, DEFAULT_SETTINGS);
+  var _wasTranslated = false;
+  var _conflictCount = 0;
+  var _conflictTargets = [];
+  var _attrConflictTracker = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
 
   // === عناصر DOM المُدارة ===
   var injectedElements = []; // عناصر style و link المحقونة
@@ -111,13 +115,53 @@
   // 1. استقبال الإعدادات من background.js
   // =========================================================================
 
+  function prunePerSite(perSiteObj) {
+    if (!perSiteObj || typeof perSiteObj !== 'object' || Array.isArray(perSiteObj)) return {};
+    var clean = {};
+    var keys = Object.keys(perSiteObj);
+    for (var i = 0; i < keys.length; i++) {
+      var host = keys[i];
+      var cfg = perSiteObj[host];
+      if (!cfg || typeof cfg !== 'object') continue;
+      var hasSelectors = Array.isArray(cfg.selectors) && cfg.selectors.length > 0;
+      var hasEnabled = typeof cfg.enabled === 'boolean';
+      if (hasSelectors || hasEnabled) {
+        clean[host] = cfg;
+      }
+    }
+    return clean;
+  }
+
   function loadSettings() {
     return new Promise(function (resolve) {
-      chrome.storage.sync.get('fluentRTLSettings', function (result) {
-        // #4: إنشاء نسخة جديدة بالكامل بدل تعديل الـ object الأصلي
-        // يضمن دائماً الحصول على قيم افتراضية للخصائص المفقودة
-        settings = Object.assign({}, DEFAULT_SETTINGS, result.fluentRTLSettings || {});
-        resolve(settings);
+      chrome.storage.sync.get('fluentRTLSettings', function (syncResult) {
+        var base = Object.assign({}, DEFAULT_SETTINGS, (syncResult && syncResult.fluentRTLSettings) || {});
+        var legacyPerSite = prunePerSite(base.perSite);
+
+        if (chrome.storage.local && typeof chrome.storage.local.get === 'function') {
+          chrome.storage.local.get('fluentRTLPerSite', function (localResult) {
+            var localPerSite = prunePerSite(localResult && localResult.fluentRTLPerSite);
+            if (Object.keys(localPerSite).length > 0) {
+              base.perSite = localPerSite;
+            } else if (Object.keys(legacyPerSite).length > 0) {
+              base.perSite = legacyPerSite;
+              // ترحيل لمرة واحدة إلى chrome.storage.local دون كسر sync الحالية
+              try {
+                chrome.storage.local.set({ fluentRTLPerSite: legacyPerSite }, function () {
+                  void chrome.runtime.lastError;
+                });
+              } catch (e) { /* ignore */ }
+            } else {
+              base.perSite = {};
+            }
+            settings = base;
+            resolve(settings);
+          });
+        } else {
+          base.perSite = legacyPerSite;
+          settings = base;
+          resolve(settings);
+        }
       });
     });
   }
@@ -125,6 +169,7 @@
   function applySettingsFromMessage(newSettings) {
     // #21: تطبيق الإعدادات مباشرة من الرسالة بدل قراءتها من storage
     settings = Object.assign({}, DEFAULT_SETTINGS, newSettings);
+    settings.perSite = prunePerSite(settings.perSite);
   }
 
   function matchesHostnamePattern(hostname, pattern) {
@@ -183,7 +228,10 @@
 
   function injectStyle(css, id) {
     var existing = document.getElementById(id);
-    if (existing) existing.remove();
+    if (existing) {
+      if (existing.textContent === css) return;
+      existing.remove();
+    }
 
     var style = document.createElement('style');
     style.id = id;
@@ -192,6 +240,11 @@
     document.head.appendChild(style);
     injectedElements.push(style);
   }
+
+  var ICON_NOT_FILTER = ':not(mat-icon):not(.google-symbols):not(.luminous-icon)' +
+    ':not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-symbols-sharp)' +
+    ':not(.material-icons):not(.material-icons-outlined):not(.material-icons-round):not(.material-icons-sharp)' +
+    ':not(.fa):not(.fas):not(.far):not(.fab)';
 
   function injectFont(fontName) {
     if (!fontName || fontName === 'default') return;
@@ -322,9 +375,9 @@
              '  font-feature-settings:"calt" 1,"liga" 1,"salt" 1;' +
              '}';
 
-      // النصوص العامة (p, li, span, td ...) → Sans
-      css += 'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="rtl"]:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6),' +
-             'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="auto"]{' +
+      // النصوص العامة (p, li, span, td ...) → Sans (مع حماية أيقونات الخطوط)
+      css += 'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="rtl"]:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6)' + ICON_NOT_FILTER + ',' +
+             'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="auto"]' + ICON_NOT_FILTER + '{' +
              '  font-family:"thmanyah Sans","Segoe UI",Tahoma,sans-serif !important;' +
              '  font-feature-settings:"calt" 1,"liga" 1;' +
              '}';
@@ -360,9 +413,9 @@
       css += '}';
     }
 
-    // تطبيق الخط على العناصر المعالجة
-    css += 'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="rtl"],' +
-           'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="auto"] {' +
+    // تطبيق الخط على العناصر المعالجة (مع حماية أيقونات الخطوط)
+    css += 'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="rtl"]' + ICON_NOT_FILTER + ',' +
+           'html.' + ACTIVE_CLASS + ' [data-fluent-rtl-dir="auto"]' + ICON_NOT_FILTER + ' {' +
            '  font-family: ' + fontConfig.family + ', "Segoe UI", Tahoma, sans-serif !important;' +
            '}';
 
@@ -407,12 +460,13 @@
   }
 
   function applyPerSiteSelectors(hostname) {
-    removePerSiteSelectors();
     var perSite = settings.perSite && settings.perSite[hostname];
     var selectors = perSite ? perSite.selectors : null;
     var css = buildPerSiteCSS(selectors);
     if (css) {
       injectStyle(css, 'fluent-rtl-persite-style');
+    } else {
+      removePerSiteSelectors();
     }
   }
 
@@ -420,6 +474,17 @@
     var el = document.getElementById('fluent-rtl-persite-style');
     if (el && el.parentNode) el.parentNode.removeChild(el);
     injectedElements = injectedElements.filter(function (x) { return x !== el; });
+  }
+
+  function getActiveSiteProfile(hostname) {
+    var profile = siteProfiles.getProfile(hostname);
+    if (!profile) return null;
+    if (profile.requireSignatureSelector) {
+      try {
+        if (!document.querySelector(profile.requireSignatureSelector)) return null;
+      } catch (e) { return null; }
+    }
+    return profile;
   }
 
   // =========================================================================
@@ -438,8 +503,8 @@
       // فحص القائمة السوداء
       if (isHostnameInList(hostname, settings.blacklist)) return;
 
-      // فحص هل يوجد site profile لهذا الموقع
-      var hasProfile = !!siteProfiles.getProfile(hostname);
+      // فحص هل يوجد site profile فعلي لهذا الموقع
+      var hasProfile = !!getActiveSiteProfile(hostname);
 
       // كشف المحتوى العربي — نتخطاه إذا يوجد site profile أو كان تبديل يدوي
       if (!force && !hasProfile && settings.autoDetect) {
@@ -462,6 +527,9 @@
       }
 
       isActive = true;
+      _wasTranslated = !!(detector.isPageTranslated && detector.isPageTranslated());
+      _conflictCount = 0;
+      _conflictTargets = [];
 
       // 1. تجميد transitions
       transitionGuard.freeze();
@@ -487,7 +555,7 @@
           transformFixer.scanForTransformConflicts(document);
 
           // 7. تطبيق site profile
-          var profile = siteProfiles.getProfile(hostname);
+          var profile = getActiveSiteProfile(hostname);
           if (profile) {
             siteProfiles.applyProfile(profile);
           }
@@ -551,6 +619,9 @@
     if (!isActive) return;
 
     isActive = false;
+    _wasTranslated = false;
+    _conflictCount = 0;
+    _conflictTargets = [];
     if (!preserveManualOverride) {
       isManualOverride = false;
     }
@@ -730,8 +801,15 @@
       bidiFix.apply(document, function () {
         selfHealInjectedStyles(0);
         var hostname = window.location.hostname;
-        var profile = siteProfiles.getProfile(hostname);
-        if (profile) siteProfiles.applyProfile(profile);
+        var profile = getActiveSiteProfile(hostname);
+        if (profile) {
+          if (siteProfiles.ensureProfileStyleAlive) siteProfiles.ensureProfileStyleAlive();
+          if (siteProfiles.refreshTargetSelectors) {
+            siteProfiles.refreshTargetSelectors(profile);
+          } else {
+            siteProfiles.applyProfile(profile);
+          }
+        }
       });
     }, delay);
   }
@@ -745,7 +823,7 @@
     pendingMutations = [];
 
     // #29: debounce ديناميكي — قصير لمواقع البث الحي، أطول للصفحات الثابتة
-    var profile = siteProfiles.getProfile(window.location.hostname);
+    var profile = getActiveSiteProfile(window.location.hostname);
     var debounceDelay = (profile && profile.streaming) ? STREAMING_DEBOUNCE : STATIC_DEBOUNCE;
 
     mainObserver = new MutationObserver(function (mutations) {
@@ -812,7 +890,7 @@
       injectCSS('styles/protection.css', 'fluent-rtl-protection-css');
       injectCSS('styles/fixes.css', 'fluent-rtl-fixes-css');
     }
-    if (document.getElementById('fluent-rtl-font-style') && settings.font && settings.font !== 'default') {
+    if (!document.getElementById('fluent-rtl-font-style') && settings.font && settings.font !== 'default') {
       injectFont(settings.font);
     }
     // نمط الـ profile الخاص بالموقع
@@ -828,15 +906,64 @@
     }
   }
 
+  var PROSE_BLOCK_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, [role="paragraph"], [role="listitem"]';
+  var CONFLICT_WINDOW_MS = 2500;
+  var CONFLICT_MAX_RETRIES = 3;
+
+  function recordConflictAndCheckBreaker(el) {
+    if (!el || !_attrConflictTracker) return false;
+    var now = Date.now();
+    var history = _attrConflictTracker.get(el) || [];
+    var recent = [];
+    for (var i = 0; i < history.length; i++) {
+      if (now - history[i] <= CONFLICT_WINDOW_MS) {
+        recent.push(history[i]);
+      }
+    }
+    recent.push(now);
+    _attrConflictTracker.set(el, recent);
+
+    if (recent.length >= CONFLICT_MAX_RETRIES) {
+      el.setAttribute('data-fluent-rtl-conflict', 'true');
+      el.removeAttribute(bidiFix.MARKER_ATTR);
+      el.style.setProperty('unicode-bidi', 'plaintext', '');
+      el.style.setProperty('text-align', 'start', '');
+      _conflictCount++;
+      if (_conflictTargets.length < 10) {
+        var tagDesc = el.tagName ? el.tagName.toLowerCase() : 'el';
+        var idPart = el.id ? '#' + el.id : '';
+        var label = tagDesc + idPart;
+        if (_conflictTargets.indexOf(label) === -1) _conflictTargets.push(label);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function refreshParentBlock(el) {
+    if (!el || !el.closest) return;
+    var block = el.closest(PROSE_BLOCK_SELECTOR);
+    if (block && block !== el) {
+      bidiFix.processElement(block, true);
+      if (block.tagName === 'LI') {
+        var listEl = block.closest('ul, ol');
+        if (listEl) bidiFix.processList(listEl);
+      } else if (block.tagName === 'TD' || block.tagName === 'TH') {
+        var tableEl = block.closest('table');
+        if (tableEl && bidiFix.processTable) bidiFix.processTable(tableEl);
+      }
+    }
+  }
+
   function handleDOMMutations(mutations) {
     for (var m = 0; m < mutations.length; m++) {
       var mutation = mutations[m];
 
-      // #38: التطبيق غيّر dir/style على عنصر نملكه — نعيد فرض قيمتنا فوراً
+      // #38: التطبيق غيّر dir/style على عنصر نملكه — نعيد فرض قيمتنا مع كاسر الدائرة
       if (mutation.type === 'attributes') {
         var attrTarget = mutation.target;
 
-        // #50: مراقبة تغييرات الجذر والجسم لكشف الترجمة والتراجع عنها (Show Original)
+        // #50: مراقبة تغييرات الجذر والجسم لكشف الترجمة والتراجع الصريح عنها فقط
         if (attrTarget === document.documentElement || attrTarget === document.body) {
           var rootAttrName = mutation.attributeName;
           if (rootAttrName === 'class' || rootAttrName === 'lang' || rootAttrName === 'dir' ||
@@ -844,23 +971,22 @@
             if (isActive) {
               detector.invalidateCache();
               var isTrans = detector.isPageTranslated();
-              var hasSiteProf = !!siteProfiles.getProfile(window.location.hostname);
+              var wasTranslated = _wasTranslated;
+              _wasTranslated = isTrans;
+              var hasSiteProf = !!getActiveSiteProfile(window.location.hostname);
 
               if (isTrans) {
-                // تُرجمت الصفحة (مثل GitHub أو أي موقع) — إعادة تطبيق bidiFix على كامل المستند
                 scheduleTranslationReapply(200);
-              } else if (!isManualOverride) {
-                // فحص التراجع عن الترجمة (Show Original)
+              } else if (wasTranslated && !isManualOverride) {
+                // التراجع الفعلي عن الترجمة (Show Original) — فقط عند الانتقال الصريح من مترجمة إلى غير مترجمة
                 if (!hasSiteProf && !detector.shouldActivate(settings.detectionThreshold)) {
                   deactivate(false);
                   return;
                 } else if (hasSiteProf && !detector.shouldActivate(settings.detectionThreshold)) {
-                  // موقع ذو profile (مثل GitHub) عند التراجع للإنجليزية: نزيل وسوم RTL عن النصوص
                   bidiFix.revert(document);
                 }
               }
             } else if (settings.enabled && settings.autoDetect) {
-              // إذا لم تكن الإضافة نشطة وتُرجمت الصفحة — تنشيط فوري
               detector.invalidateCache();
               if (detector.isPageTranslated() || detector.shouldActivate(settings.detectionThreshold)) {
                 activate(false);
@@ -871,68 +997,94 @@
         }
 
         if (attrTarget && attrTarget.nodeType === Node.ELEMENT_NODE &&
-            attrTarget.hasAttribute(bidiFix.MARKER_ATTR)) {
+            attrTarget.hasAttribute(bidiFix.MARKER_ATTR) &&
+            !attrTarget.hasAttribute('data-fluent-rtl-conflict')) {
           var markerDir = attrTarget.getAttribute(bidiFix.MARKER_ATTR);
           var currentDir = attrTarget.getAttribute('dir');
-          if (markerDir === 'rtl' && currentDir !== 'rtl') {
-            attrTarget.setAttribute('dir', 'rtl');
-          } else if (markerDir === 'auto' && currentDir !== 'auto') {
-            attrTarget.setAttribute('dir', 'auto');
-          }
-          if (markerDir === 'rtl' && attrTarget.style.getPropertyValue('unicode-bidi') !== 'isolate') {
-            attrTarget.style.setProperty('unicode-bidi', 'isolate', '');
+          var currentBidi = attrTarget.style.getPropertyValue('unicode-bidi');
+          var dirMismatch = (markerDir === 'rtl' && currentDir !== 'rtl') ||
+                            (markerDir === 'auto' && currentDir !== 'auto');
+          var bidiMismatch = (markerDir === 'rtl' && currentBidi !== 'isolate');
+
+          if (dirMismatch || bidiMismatch) {
+            if (!recordConflictAndCheckBreaker(attrTarget)) {
+              if (markerDir === 'rtl' && currentDir !== 'rtl') {
+                attrTarget.setAttribute('dir', 'rtl');
+              } else if (markerDir === 'auto' && currentDir !== 'auto') {
+                attrTarget.setAttribute('dir', 'auto');
+              }
+              if (markerDir === 'rtl' && currentBidi !== 'isolate') {
+                attrTarget.style.setProperty('unicode-bidi', 'isolate', '');
+              }
+            }
           }
         }
         continue;
       }
 
-      // معالجة العناصر المضافة
+      // معالجة العناصر والعقد النصية المضافة
       for (var n = 0; n < mutation.addedNodes.length; n++) {
         var node = mutation.addedNodes[n];
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          // #13: فحص مبكر — تخطي العناصر المعالجة مسبقاً دون استدعاء getComputedStyle
-          if (node.hasAttribute(bidiFix.MARKER_ATTR)) continue;
 
+        if (node.nodeType === Node.TEXT_NODE) {
+          var textParent = node.parentElement;
+          if (textParent && !textParent.hasAttribute('data-fluent-rtl-conflict')) {
+            bidiFix.processElement(textParent);
+            refreshParentBlock(textParent);
+          }
+          continue;
+        }
+
+        if (node.nodeType === Node.ELEMENT_NODE) {
           // كشف مؤشرات ترجمة Google / Edge في العقد المضافة
           var isTranslationNode = (node.tagName === 'FONT') ||
+            (node.hasAttribute && (node.hasAttribute('_msthash') || node.hasAttribute('_msttexthash'))) ||
             (node.classList && (node.classList.contains('translated-rtl') || node.classList.contains('goog-text-highlight')));
 
           if (isTranslationNode && detector.isPageTranslated()) {
+            _wasTranslated = true;
             scheduleTranslationReapply(200);
           }
 
-          bidiFix.processElement(node);
-          bidiFix.handleInput(node);
-
-          // إذا كانت عقدة ترجمة داخل كتلة نصية (مثل p > font أو li > font) — معالجة الحاوية الحاضنة
-          if (node.tagName === 'FONT' || (node.classList && node.classList.contains('goog-text-highlight'))) {
-            var parentBlock = node.closest('p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, [role="paragraph"], [role="listitem"]');
-            if (parentBlock && !parentBlock.hasAttribute(bidiFix.MARKER_ATTR)) {
-              bidiFix.processElement(parentBlock, true);
-              if (parentBlock.tagName === 'LI') {
-                var parentList = parentBlock.closest('ul, ol');
-                if (parentList) bidiFix.processList(parentList);
-              }
-            }
+          var existingMarker = node.getAttribute(bidiFix.MARKER_ATTR);
+          if (!existingMarker || existingMarker === 'auto') {
+            bidiFix.processElement(node);
+            bidiFix.handleInput(node);
           }
 
-          // معالجة الأبناء النصية
+          // إعادة تقييم حاوية الكتلة عند إضافة عنصر سطري (FONT, SPAN, CODE, STRONG...)
+          var tagUpper = node.tagName ? node.tagName.toUpperCase() : '';
+          if (tagUpper === 'FONT' || tagUpper === 'SPAN' || tagUpper === 'CODE' ||
+              tagUpper === 'STRONG' || tagUpper === 'B' || tagUpper === 'EM' || tagUpper === 'A' ||
+              (node.classList && node.classList.contains('goog-text-highlight'))) {
+            refreshParentBlock(node);
+          }
+
+          // معالجة الأبناء النصية (تشمل الترقية من auto وإعادة التقييم)
           try {
             var children = node.querySelectorAll(bidiFix.TEXT_SELECTORS);
             for (var c = 0; c < children.length; c++) {
               var child = children[c];
-              // #13: فحص مبكر أيضاً للأبناء
-              if (!child.hasAttribute(bidiFix.MARKER_ATTR)) {
+              var childMarker = child.getAttribute(bidiFix.MARKER_ATTR);
+              if (!childMarker || childMarker === 'auto') {
                 bidiFix.processElement(child);
               }
             }
           } catch (e) { /* ignore */ }
 
-          // معالجة القوائم داخل العقدة المضافة
+          // معالجة القوائم والجداول داخل العقدة المضافة
           try {
+            if (node.matches && node.matches('ul, ol')) bidiFix.processList(node);
             var addedLists = node.querySelectorAll('ul, ol');
             for (var al = 0; al < addedLists.length; al++) {
               bidiFix.processList(addedLists[al]);
+            }
+            if (bidiFix.processTable) {
+              if (node.matches && node.matches('table')) bidiFix.processTable(node);
+              var addedTables = node.querySelectorAll('table');
+              for (var at = 0; at < addedTables.length; at++) {
+                bidiFix.processTable(addedTables[at]);
+              }
             }
           } catch (e) { /* ignore */ }
 
@@ -952,30 +1104,16 @@
         }
       }
 
-      // تغييرات النص — دعم إعادة التقييم لمواقع البث الحي والترقية إلى RTL
+      // تغييرات النص — إعادة التقييم لمواقع البث الحي، الترقية، أو الرجوع للإنجليزية
       if (mutation.type === 'characterData' && mutation.target.parentElement) {
         var parentEl = mutation.target.parentElement;
-        var prof = siteProfiles.getProfile(window.location.hostname);
+        var prof = getActiveSiteProfile(window.location.hostname);
         if (prof && prof.streaming) {
           bidiFix.processElement(parentEl);
-          var block = parentEl.closest('p, li, blockquote, h1, h2, h3, h4, h5, h6, [role="paragraph"], [role="listitem"]');
-          if (block && block !== parentEl) {
-            bidiFix.processElement(block, true);
-            if (block.tagName === 'LI') {
-              var listEl = block.closest('ul, ol');
-              if (listEl) bidiFix.processList(listEl);
-            }
-          }
-        } else if (!parentEl.hasAttribute(bidiFix.MARKER_ATTR) || parentEl.getAttribute(bidiFix.MARKER_ATTR) === 'auto') {
+          refreshParentBlock(parentEl);
+        } else {
           bidiFix.processElement(parentEl);
-          var blockStatic = parentEl.closest('p, li, blockquote, h1, h2, h3, h4, h5, h6, [role="paragraph"], [role="listitem"]');
-          if (blockStatic && blockStatic !== parentEl) {
-            bidiFix.processElement(blockStatic, true);
-            if (blockStatic.tagName === 'LI') {
-              var listElStatic = blockStatic.closest('ul, ol');
-              if (listElStatic) bidiFix.processList(listElStatic);
-            }
-          }
+          refreshParentBlock(parentEl);
         }
       }
     }
@@ -1173,8 +1311,26 @@
    * **كلاسات مستقرة فريدة** ثم مرساة قريبة ثم مسار وسوم
    * (التفضيل للكلاس الفريد القصير على المسار الطويل — أكثر مقاوَمة لإعادة الرسم)
    */
+  function escapeCssIdentifier(value) {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+      return CSS.escape(String(value));
+    }
+    return String(value).replace(/([^\w-])/g, '\\$1');
+  }
+
   function escapeCssString(value) {
     return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  }
+
+  function isObfuscatedOrTailwindClass(cls) {
+    if (!cls || cls.length <= 3 || cls.length >= 30) return true;
+    // تجنب كلاسات Tailwind المعقدة والحاويات القوسية والهاشات المشوّهة
+    if (/[\[\]:\/!@]/.test(cls)) return true;
+    if (/\d{3,}/.test(cls)) return true;
+    if (/^[a-zA-Z0-9]{4,8}_[a-zA-Z]/.test(cls)) return true;
+    if (/^_?[a-f0-9]{6,}$/i.test(cls)) return true;
+    if (/^(css|sc|emotion|jss|styled|grok|ng)-/i.test(cls)) return true;
+    return false;
   }
 
   function getStableClasses(el) {
@@ -1183,15 +1339,21 @@
       var classes = Array.prototype.slice.call(el.classList || []);
       for (var i = 0; i < classes.length && stableClasses.length < 2; i++) {
         var cls = classes[i];
-        // تجنب الكلاسات المبنية وقت التشغيل (هاشات موشَّاة أو أرقام عشوائية)
-        if (cls.length > 4 && cls.length < 24 &&
-            !/\d{3,}/.test(cls) &&
-            !/^(css|sc|emotion|jss|styled)-/i.test(cls)) {
+        if (!isObfuscatedOrTailwindClass(cls)) {
           stableClasses.push(cls);
         }
       }
     } catch (e) { /* ignore */ }
     return stableClasses;
+  }
+
+  function isUniqueValidSelector(candidate) {
+    if (!candidate) return false;
+    try {
+      return window.document.querySelectorAll(candidate).length === 1;
+    } catch (e) {
+      return false;
+    }
   }
 
   function tagPath(el, stopParent) {
@@ -1225,41 +1387,37 @@
   function buildStableSelector(el) {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return 'body';
 
-    // 1. data-testid
     var testId = el.getAttribute('data-testid');
     if (testId) {
-      return el.tagName.toLowerCase() + '[data-testid="' + escapeCssString(testId) + '"]';
+      var testSel = el.tagName.toLowerCase() + '[data-testid="' + escapeCssString(testId) + '"]';
+      if (isUniqueValidSelector(testSel)) return testSel;
     }
 
-    // 2. id
     if (el.id) {
-      return '#' + el.id.replace(/:/g, '\\:');
+      var idSel = '#' + escapeCssIdentifier(el.id);
+      if (isUniqueValidSelector(idSel)) return idSel;
     }
 
-    // 3. aria-label (قصير ومعبّر)
     var aria = el.getAttribute('aria-label');
     if (aria && aria.trim().length > 0 && aria.length <= 80) {
-      return el.tagName.toLowerCase() + '[aria-label="' + escapeCssString(aria.trim()) + '"]';
+      var ariaSel = el.tagName.toLowerCase() + '[aria-label="' + escapeCssString(aria.trim()) + '"]';
+      if (isUniqueValidSelector(ariaSel)) return ariaSel;
     }
 
-    // 4. كلاسات مستقرة فريدة في الصفحة — المحدد القصير الأفضل قبل المراسي الطويلة
     var tag = el.tagName.toLowerCase();
     var stableClasses = getStableClasses(el);
     if (stableClasses.length > 0) {
-      var candidate = tag + '.' + stableClasses.join('.');
-      try {
-        if (window.document.querySelectorAll(candidate).length === 1) {
-          return candidate;
-        }
-      } catch (e) { /* ignore */ }
+      var candidate = tag + '.' + stableClasses.map(escapeCssIdentifier).join('.');
+      if (isUniqueValidSelector(candidate)) {
+        return candidate;
+      }
     }
 
-    // 5. مرساة قريبة (id أو data-testid في الأجداد)
     var current = el.parentElement;
     var depth = 0;
     while (current && depth < 4) {
       if (current.id) {
-        return '#' + current.id.replace(/:/g, '\\:') + ' > ' + tagPath(el, current);
+        return '#' + escapeCssIdentifier(current.id) + ' > ' + tagPath(el, current);
       }
       var parentTestId = current.getAttribute('data-testid');
       if (parentTestId) {
@@ -1269,32 +1427,39 @@
       depth++;
     }
 
-    // 6. كلاسات مستقرة غير فريدة — أفضل من مسار وسوم طويل
     if (stableClasses.length > 0) {
-      return tag + '.' + stableClasses.join('.');
+      return tag + '.' + stableClasses.map(escapeCssIdentifier).join('.');
     }
 
-    // 7. مسار الوسوم
     return tagPath(el, null);
   }
 
   function savePickedSelector(selector) {
-    // #46: سياق ميت — انسحاب صامت
     if (!isExtensionAlive()) { teardownStaleScript(); return; }
     var hostname = window.location.hostname;
-    chrome.storage.sync.get('fluentRTLSettings', function (result) {
-      var stored = Object.assign({}, DEFAULT_SETTINGS, result.fluentRTLSettings || {});
-      stored.perSite = stored.perSite || {};
-      var site = stored.perSite[hostname] = stored.perSite[hostname] || {};
+    loadSettings().then(function () {
+      var perSite = prunePerSite(settings.perSite);
+      var site = perSite[hostname] = perSite[hostname] || {};
       site.selectors = site.selectors || [];
 
       var exists = site.selectors.some(function (s) { return s && s.selector === selector; });
       if (!exists) {
         site.selectors.push({ selector: selector, mode: 'auto', addedAt: Date.now() });
       }
+      settings.perSite = perSite;
 
-      chrome.storage.sync.set({ fluentRTLSettings: stored }, function () {
-        applySettingsFromMessage(stored);
+      var targetStorage = (chrome.storage.local && typeof chrome.storage.local.set === 'function')
+        ? chrome.storage.local
+        : chrome.storage.sync;
+      var payload = (targetStorage === chrome.storage.local)
+        ? { fluentRTLPerSite: perSite }
+        : { fluentRTLSettings: Object.assign({}, settings, { perSite: perSite }) };
+
+      targetStorage.set(payload, function () {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          showPickerToast('⚠️ تعذر حفظ المحدد: ' + chrome.runtime.lastError.message);
+          return;
+        }
         if (isActive) {
           applyPerSiteSelectors(hostname);
         }
@@ -1324,7 +1489,7 @@
   function runDoctor() {
     return new Promise(function (resolve) {
       var hostname = window.location.hostname;
-      var profile = siteProfiles.getProfile(hostname);
+      var profile = getActiveSiteProfile(hostname);
       var processedCount = 0;
       try {
         processedCount = document.querySelectorAll('[' + bidiFix.MARKER_ATTR + ']').length;
@@ -1339,12 +1504,15 @@
         arabicRatio: detector.getPageArabicRatio(),
         threshold: settings.detectionThreshold || 0.15,
         nativeRTL: detector.isLikelyArabicNativeSite(),
+        isTranslated: !!(detector.isPageTranslated && detector.isPageTranslated()),
         profile: profile ? profile.id : null,
         blacklisted: isHostnameInList(hostname, settings.blacklist),
         whitelisted: isHostnameInList(hostname, settings.whitelist),
         hasPerSite: !!(settings.perSite && settings.perSite[hostname]),
         perSiteSelectorCount: (settings.perSite && settings.perSite[hostname] && settings.perSite[hostname].selectors) ? settings.perSite[hostname].selectors.length : 0,
         processedElements: processedCount,
+        conflictCount: _conflictCount,
+        conflictTargets: _conflictTargets.slice(),
         mainWorldPatch: null,
         findings: []
       };
@@ -1372,6 +1540,9 @@
     if (report.blacklisted) {
       f.push({ level: 'info', text: 'الموقع في القائمة السوداء — لن تُفعَّل الإضافة هنا.' });
     }
+    if (report.isTranslated) {
+      f.push({ level: 'ok', text: 'صفحة مترجمة مكتشفة — المراقب يحدّث الاتجاه مع تغيّر الترجمة.' });
+    }
     if (report.nativeRTL) {
       f.push({ level: 'info', text: 'الموقع أصلي RTL — لا حاجة للتدخل.' });
     }
@@ -1381,6 +1552,14 @@
       }
       if (report.hasPerSite) {
         f.push({ level: 'ok', text: 'توجد محددات يدوية لهذا الموقع: ' + report.perSiteSelectorCount + '.' });
+      }
+      if (report.conflictCount > 0) {
+        f.push({
+          level: 'warn',
+          text: 'رُصد ' + report.conflictCount + ' تعارض إعادة رسم من التطبيق (' +
+            (report.conflictTargets.join(', ') || 'DOM') +
+            ') وتم تهدئتها بكاسر الدائرة — يمكنك استخدام «التقاط عنصر» لتثبيت قاعدة CSS إن لزم.'
+        });
       }
       if (report.processedElements === 0) {
         f.push({ level: 'warn', text: 'لم يُعالج أي عنصر — النصوص قد تكون داخل flex containers أو عناصر مستثناة (code/pre).' });
@@ -1446,9 +1625,32 @@
           arabicRatio: detector.getPageArabicRatio(),
           processedCount: processedCount,
           isTranslated: detector.isPageTranslated(),
+          conflictCount: _conflictCount,
           url: window.location.href,
           hostname: window.location.hostname
         });
+        return false;
+
+      case 'fluent-rtl-reapply':
+        detector.invalidateCache();
+        bidiFix.clearExcludedCache();
+        if (!isActive) {
+          isManualOverride = true;
+          activate(true);
+        } else {
+          selfHealInjectedStyles(0);
+          bidiFix.apply(document, function () {
+            var prof = getActiveSiteProfile(window.location.hostname);
+            if (prof && siteProfiles.refreshTargetSelectors) {
+              siteProfiles.refreshTargetSelectors(prof);
+            }
+          });
+        }
+        var updatedCount = 0;
+        try {
+          updatedCount = document.querySelectorAll('[' + bidiFix.MARKER_ATTR + ']').length;
+        } catch (e) { /* ignore */ }
+        sendResponse({ active: isActive, processedCount: updatedCount, isTranslated: detector.isPageTranslated() });
         return false;
 
       case 'fluent-rtl-settings-updated':
@@ -1524,8 +1726,11 @@
         detector.invalidateCache();
         bidiFix.clearExcludedCache();
         bidiFix.apply(document, function () {
-          var prof = siteProfiles.getProfile(window.location.hostname);
-          if (prof) siteProfiles.applyProfile(prof);
+          var prof = getActiveSiteProfile(window.location.hostname);
+          if (prof) {
+            if (siteProfiles.ensureProfileStyleAlive) siteProfiles.ensureProfileStyleAlive();
+            if (siteProfiles.refreshTargetSelectors) siteProfiles.refreshTargetSelectors(prof);
+          }
         });
       } else if (settings.enabled && settings.autoDetect) {
         detector.invalidateCache();
@@ -1570,8 +1775,8 @@
         }
       }
 
-      // فحص هل يوجد site profile — يُفعّل بغض النظر عن autoDetect
-      var hasProfile = !!siteProfiles.getProfile(hostname);
+      // فحص هل يوجد site profile فعلي — يُفعّل بغض النظر عن autoDetect
+      var hasProfile = !!getActiveSiteProfile(hostname);
 
       // تفعيل: إذا الإضافة مفعّلة AND (يوجد profile OR كشف تلقائي)
       if (settings.enabled && (hasProfile || settings.autoDetect)) {

@@ -21,8 +21,48 @@ const DEFAULT_SETTINGS = {
   perSite: {}
 };
 
-// كاش حالة RTL لكل تبويب (tabId → boolean)
+// كاش حالة RTL لكل تبويب (tabId → boolean) مع دعم chrome.storage.session
 var tabRTLStatus = {};
+var SESSION_STATUS_KEY = 'fluentRTLTabStatus';
+
+function syncTabStatusToSession() {
+  try {
+    if (chrome.storage && chrome.storage.session && typeof chrome.storage.session.set === 'function') {
+      chrome.storage.session.set({ [SESSION_STATUS_KEY]: tabRTLStatus }, function () {
+        if (chrome.runtime.lastError) { /* ignore */ }
+      });
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function loadTabStatusFromSession(tabId, callback) {
+  try {
+    if (chrome.storage && chrome.storage.session && typeof chrome.storage.session.get === 'function') {
+      chrome.storage.session.get(SESSION_STATUS_KEY, function (res) {
+        if (chrome.runtime.lastError) { callback(undefined); return; }
+        var map = (res && res[SESSION_STATUS_KEY]) || {};
+        callback(map[tabId]);
+      });
+      return;
+    }
+  } catch (e) { /* ignore */ }
+  callback(undefined);
+}
+
+function prunePerSite(perSiteObj) {
+  if (!perSiteObj || typeof perSiteObj !== 'object' || Array.isArray(perSiteObj)) return {};
+  var clean = {};
+  var keys = Object.keys(perSiteObj);
+  for (var i = 0; i < keys.length; i++) {
+    var cfg = perSiteObj[keys[i]];
+    if (!cfg || typeof cfg !== 'object') continue;
+    var hasSel = Array.isArray(cfg.selectors) && cfg.selectors.length > 0;
+    if (hasSel || typeof cfg.enabled === 'boolean') {
+      clean[keys[i]] = cfg;
+    }
+  }
+  return clean;
+}
 
 // #24: تتبع بسيط للأخطاء في الـ service worker
 var _errorLog = [];
@@ -43,26 +83,90 @@ function logError(context, message) {
 // =========================================================================
 
 /**
- * تحميل الإعدادات
+ * تحميل الإعدادات مع دمج perSite من chrome.storage.local (مع ترحيل آمن من sync)
  * @returns {Promise<Object>}
  */
 function loadSettings() {
   return new Promise(function (resolve) {
     chrome.storage.sync.get('fluentRTLSettings', function (result) {
-      const settings = Object.assign({}, DEFAULT_SETTINGS, result.fluentRTLSettings || {});
-      resolve(settings);
+      if (chrome.runtime.lastError) {
+        logError('loadSettings:sync', chrome.runtime.lastError.message);
+      }
+      const settings = Object.assign({}, DEFAULT_SETTINGS, (result && result.fluentRTLSettings) || {});
+      const legacyPerSite = prunePerSite(settings.perSite);
+
+      if (chrome.storage.local && typeof chrome.storage.local.get === 'function') {
+        chrome.storage.local.get('fluentRTLPerSite', function (localRes) {
+          if (chrome.runtime.lastError) {
+            logError('loadSettings:local', chrome.runtime.lastError.message);
+          }
+          const localPerSite = prunePerSite(localRes && localRes.fluentRTLPerSite);
+          if (Object.keys(localPerSite).length > 0) {
+            settings.perSite = localPerSite;
+          } else if (Object.keys(legacyPerSite).length > 0) {
+            settings.perSite = legacyPerSite;
+            chrome.storage.local.set({ fluentRTLPerSite: legacyPerSite }, function () {
+              if (chrome.runtime.lastError) {
+                logError('migratePerSite', chrome.runtime.lastError.message);
+              }
+            });
+          } else {
+            settings.perSite = {};
+          }
+          resolve(settings);
+        });
+      } else {
+        settings.perSite = legacyPerSite;
+        resolve(settings);
+      }
     });
   });
 }
 
 /**
- * حفظ الإعدادات
+ * حفظ الإعدادات — perSite إلى local (بلا حد 8KB) وبقية الإعدادات الخفيفة إلى sync
  * @param {Object} newSettings
- * @returns {Promise<void>}
+ * @returns {Promise<{success: boolean, error?: string}>}
  */
 function saveSettings(newSettings) {
   return new Promise(function (resolve) {
-    chrome.storage.sync.set({ fluentRTLSettings: newSettings }, resolve);
+    const merged = Object.assign({}, DEFAULT_SETTINGS, newSettings || {});
+    const cleanPerSite = prunePerSite(merged.perSite);
+    const syncPayload = {
+      enabled: merged.enabled,
+      autoDetect: merged.autoDetect,
+      detectionThreshold: merged.detectionThreshold,
+      font: merged.font,
+      customFonts: merged.customFonts || [],
+      whitelist: merged.whitelist || [],
+      blacklist: merged.blacklist || [],
+      perSite: {}
+    };
+
+    const saveSync = function () {
+      chrome.storage.sync.set({ fluentRTLSettings: syncPayload }, function () {
+        if (chrome.runtime.lastError) {
+          logError('saveSettings:sync', chrome.runtime.lastError.message);
+          resolve({ success: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve({ success: true });
+      });
+    };
+
+    if (chrome.storage.local && typeof chrome.storage.local.set === 'function') {
+      chrome.storage.local.set({ fluentRTLPerSite: cleanPerSite }, function () {
+        if (chrome.runtime.lastError) {
+          logError('saveSettings:local', chrome.runtime.lastError.message);
+          resolve({ success: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        saveSync();
+      });
+    } else {
+      syncPayload.perSite = cleanPerSite;
+      saveSync();
+    }
   });
 }
 
@@ -113,8 +217,11 @@ chrome.commands.onCommand.addListener(function (command) {
 // =========================================================================
 
 function updateBadge(tabId, active) {
-  // تحديث الكاش المحلي
-  if (tabId) tabRTLStatus[tabId] = !!active;
+  // تحديث الكاش المحلي + الجلسة
+  if (tabId) {
+    tabRTLStatus[tabId] = !!active;
+    syncTabStatusToSession();
+  }
 
   try {
     if (active) {
@@ -158,7 +265,11 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       return true; // async
 
     case 'fluent-rtl-save-settings':
-      saveSettings(message.settings).then(function () {
+      saveSettings(message.settings).then(function (saveResult) {
+        if (saveResult && saveResult.success === false) {
+          sendResponse({ success: false, error: saveResult.error });
+          return;
+        }
         broadcastSettings(message.settings);
         sendResponse({ success: true });
       });
@@ -224,10 +335,11 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       });
       return true; // async
 
-    // #31/#32:#44: إعادة توجيه رسائل منتقي العناصر وطبيب الموقع إلى التبويب النشط
+    // #31/#32/#44: إعادة توجيه رسائل منتقي العناصر وطبيب الموقع وإعادة التطبيق إلى التبويب النشط
     case 'fluent-rtl-start-picker':
     case 'fluent-rtl-stop-picker':
     case 'fluent-rtl-doctor':
+    case 'fluent-rtl-reapply':
       chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
         if (tabs.length === 0) {
           sendResponse({ error: 'no-tab' });
@@ -264,29 +376,37 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 // 5. تحديث الشارة عند تبديل التبويبات
 // =========================================================================
 
-// #14: تطبيق فعلي لـ onActivated — نستعلم عن الحالة من content script
+// #14: تطبيق فعلي لـ onActivated — يقرأ الكاش أو chrome.storage.session ثم يستعلم من content script
 chrome.tabs.onActivated.addListener(function (activeInfo) {
   var tabId = activeInfo.tabId;
 
-  // إذا يوجد حالة محفوظة في الكاش — نطبقها فوراً
+  var queryContentScript = function () {
+    chrome.tabs.sendMessage(tabId, { type: 'fluent-rtl-get-status' }, function (response) {
+      if (chrome.runtime.lastError) {
+        try {
+          chrome.action.setBadgeText({ text: '', tabId: tabId }, function () {
+            if (chrome.runtime.lastError) { /* ignore */ }
+          });
+        } catch (e) { /* ignore */ }
+        return;
+      }
+      if (response) {
+        updateBadge(tabId, response.active);
+      }
+    });
+  };
+
   if (typeof tabRTLStatus[tabId] !== 'undefined') {
     updateBadge(tabId, tabRTLStatus[tabId]);
     return;
   }
 
-  // وإلا نسأل content script عن الحالة الحالية
-  chrome.tabs.sendMessage(tabId, { type: 'fluent-rtl-get-status' }, function (response) {
-    if (chrome.runtime.lastError) {
-      // التبويب لا يحتوي على content script (صفحة عادية)
-      try {
-        chrome.action.setBadgeText({ text: '', tabId: tabId }, function () {
-          if (chrome.runtime.lastError) { /* ignore */ }
-        });
-      } catch (e) { /* ignore */ }
-      return;
-    }
-    if (response) {
-      updateBadge(tabId, response.active);
+  loadTabStatusFromSession(tabId, function (sessionActive) {
+    if (typeof sessionActive === 'boolean') {
+      tabRTLStatus[tabId] = sessionActive;
+      updateBadge(tabId, sessionActive);
+    } else {
+      queryContentScript();
     }
   });
 });
@@ -294,6 +414,7 @@ chrome.tabs.onActivated.addListener(function (activeInfo) {
 // تنظيف كاش التبويبات المغلقة
 chrome.tabs.onRemoved.addListener(function (tabId) {
   delete tabRTLStatus[tabId];
+  syncTabStatusToSession();
 });
 
 // =========================================================================

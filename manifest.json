@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fluent Arabic Web - RTL",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "تجربة تصفح عربية مثالية RTL - بدون تحريك أو كسر التخطيط",
   "homepage_url": "https://smsmy.github.io/Fluent-Arabic-Web/",
   "permissions": ["storage", "activeTab"],
@@ -60,11 +60,9 @@
         "styles/**/*.css",
         "fonts/*.woff2",
         "fonts/*.woff",
-        "fonts/*.otf",
         "fonts/*.ttf",
         "fonts/**/*.woff2",
         "fonts/**/*.woff",
-        "fonts/**/*.otf",
         "fonts/**/*.ttf"
       ],
       "matches": ["<all_urls>"]

@@ -13,7 +13,10 @@
  * لأنه يطابق عناصر كثيرة ليست أيقونات
  */
 
-/* === Material Icons === */
+/* === Material Icons & Google Symbols (بدون فرض font-family حتى لا تنكسر الأيقونات لـ monospace) === */
+html.fluent-rtl-active mat-icon,
+html.fluent-rtl-active .google-symbols,
+html.fluent-rtl-active .luminous-icon,
 html.fluent-rtl-active .material-icons,
 html.fluent-rtl-active .material-icons-outlined,
 html.fluent-rtl-active .material-icons-round,
@@ -24,7 +27,6 @@ html.fluent-rtl-active .material-symbols-sharp {
   direction: ltr !important;
   unicode-bidi: normal !important;
   text-align: center !important;
-  font-family: 'Material Icons', 'Material Icons Outlined', 'Material Icons Round', 'Material Symbols Outlined', monospace !important;
 }
 
 /* === Font Awesome === */
@@ -121,10 +123,14 @@ html.fluent-rtl-active input[type="password"],
 html.fluent-rtl-active input[type="email"],
 html.fluent-rtl-active input[type="url"],
 html.fluent-rtl-active input[type="tel"],
-html.fluent-rtl-active input[type="number"],
-html.fluent-rtl-active input[type="search"] {
+html.fluent-rtl-active input[type="number"] {
   direction: ltr !important;
   text-align: left !important;
+}
+
+html.fluent-rtl-active input[type="search"]:not([data-fluent-rtl-input]) {
+  unicode-bidi: plaintext;
+  text-align: start;
 }
 
 /* === عناصر contentEditable === */

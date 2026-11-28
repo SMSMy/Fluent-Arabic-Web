@@ -121,8 +121,15 @@
   }
 
   async function saveSettings(settings) {
-    await sendMessage({ type: 'fluent-rtl-save-settings', settings: settings });
+    const response = await sendMessage({ type: 'fluent-rtl-save-settings', settings: settings });
+    if (response && response.success === false) {
+      if (elements.powerHint) {
+        elements.powerHint.textContent = '⚠️ تعذر حفظ الإعدادات: ' + (response.error || 'Storage error');
+      }
+      return false;
+    }
     currentSettings = settings;
+    return true;
   }
 
   // =========================================================================
@@ -143,7 +150,8 @@
     // #45: تبديل فئات فقط (لا استبدال className حتى لا تفقد كلاسات التصميم)
     elements.statusDot.classList.toggle('active', !!isActive);
     elements.statusDot.classList.toggle('inactive', !isActive);
-    elements.statusText.textContent = isActive ? 'مفعّل' : 'غير مفعّل';
+    const transTag = (currentTabStatus && currentTabStatus.isTranslated) ? ' (مترجمة)' : '';
+    elements.statusText.textContent = (isActive ? 'مفعّل' : 'غير مفعّل') + transTag;
 
     if (currentTabStatus && currentTabStatus.arabicRatio > 0) {
       const percent = Math.round(currentTabStatus.arabicRatio * 100);
@@ -185,14 +193,33 @@
     elements.fontSelect.value = currentSettings.font || 'default';
   }
 
+  function matchesListPattern(hostname, pattern) {
+    if (!hostname || !pattern || typeof pattern !== 'string') return false;
+    var h = hostname.toLowerCase();
+    var p = pattern.trim().toLowerCase();
+    if (p.indexOf('*.') === 0) {
+      var base = p.substring(2);
+      return h === base || h.endsWith('.' + base);
+    }
+    return h === p;
+  }
+
+  function isInList(hostname, list) {
+    if (!Array.isArray(list)) return false;
+    for (var i = 0; i < list.length; i++) {
+      if (matchesListPattern(hostname, list[i])) return true;
+    }
+    return false;
+  }
+
   function updateSiteUI() {
     const hostname = currentTabStatus ? currentTabStatus.hostname : '';
     elements.siteHostname.textContent = hostname || '—';
 
     if (!currentSettings || !hostname) return;
 
-    const inWhitelist = currentSettings.whitelist && currentSettings.whitelist.includes(hostname);
-    const inBlacklist = currentSettings.blacklist && currentSettings.blacklist.includes(hostname);
+    const inWhitelist = isInList(hostname, currentSettings.whitelist);
+    const inBlacklist = isInList(hostname, currentSettings.blacklist);
 
     elements.addToWhitelist.style.display = inWhitelist ? 'none' : '';
     elements.addToBlacklist.style.display = inBlacklist ? 'none' : '';
@@ -315,12 +342,37 @@
     if (response.profile) meta.push('profile: ' + response.profile);
     meta.push('عربي: ' + Math.round(response.arabicRatio * 100) + '%');
     meta.push('معالج: ' + response.processedElements);
+    if (typeof response.conflictCount === 'number' && response.conflictCount > 0) {
+      meta.push('تعارضات DOM: ' + response.conflictCount);
+    }
+    if (response.isTranslated) meta.push('مترجمة تلقائياً');
     if (response.mainWorldPatch === false) meta.push('MAIN patch: مفقود');
     if (meta.length > 0) {
       html += '<p class="doctor-meta">' + escapeHtml(meta.join(' · ')) + '</p>';
     }
 
+    if (response.isTranslated || response.active) {
+      html += '<button type="button" class="doctor-action-btn" id="doctorReapplyBtn">تثبيت وإعادة تطبيق الاتجاه الآن</button>';
+    }
+
     elements.doctorOutput.innerHTML = html;
+
+    var reapplyBtn = document.getElementById('doctorReapplyBtn');
+    if (reapplyBtn) {
+      reapplyBtn.addEventListener('click', async function () {
+        reapplyBtn.disabled = true;
+        reapplyBtn.textContent = 'جاري إعادة التطبيق...';
+        var res = await sendMessage({ type: 'fluent-rtl-reapply' });
+        if (res) {
+          if (!currentTabStatus) currentTabStatus = {};
+          currentTabStatus.active = !!res.active;
+          if (typeof res.processedCount === 'number') currentTabStatus.processedCount = res.processedCount;
+          if (typeof res.isTranslated === 'boolean') currentTabStatus.isTranslated = res.isTranslated;
+          updateStatusUI();
+        }
+        await handleDoctor();
+      });
+    }
   }
 
   async function persistSelectors(selectors) {
@@ -560,6 +612,7 @@
   async function handleToggle() {
     const response = await sendMessage({ type: 'fluent-rtl-toggle-tab' });
     if (response) {
+      if (!currentTabStatus) currentTabStatus = { active: false, arabicRatio: 0, hostname: '' };
       currentTabStatus.active = response.active;
       updateStatusUI();
     }
@@ -773,8 +826,15 @@
     var effective = theme || _getSystemTheme();
     document.documentElement.setAttribute('data-theme', effective);
     document.documentElement.classList.toggle('dark', effective === 'dark');
-    // أيقونات Material Symbols (التصميم الجديد)
-    elements.themeIcon.textContent = effective === 'dark' ? 'light_mode' : 'dark_mode';
+    if (elements.themeIcon) {
+      var iconName = effective === 'dark' ? 'light_mode' : 'dark_mode';
+      var symbolId = effective === 'dark' ? '#ico-light-mode' : '#ico-dark-mode';
+      elements.themeIcon.setAttribute('data-icon', iconName);
+      var useEl = elements.themeIcon.querySelector('use');
+      if (useEl) {
+        useEl.setAttribute('href', symbolId);
+      }
+    }
   }
 
   function loadTheme() {
