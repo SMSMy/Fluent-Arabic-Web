@@ -86,11 +86,22 @@ html.fluent-rtl-active li[data-fluent-rtl-dir="rtl"] {
   line-height: 1.65;
 }
 
-/* === خلايا الجداول === */
+/* === جداول RTL وخلاياها (مع تجاوز text-left داخل الجداول العربية) === */
+html.fluent-rtl-active table[data-fluent-rtl-dir="rtl"] {
+  direction: rtl !important;
+}
+
+html.fluent-rtl-active table[data-fluent-rtl-dir="rtl"] th,
+html.fluent-rtl-active table[data-fluent-rtl-dir="rtl"] td,
 html.fluent-rtl-active td[data-fluent-rtl-dir="rtl"],
 html.fluent-rtl-active th[data-fluent-rtl-dir="rtl"] {
   text-align: start;
   unicode-bidi: isolate;
+}
+
+html.fluent-rtl-active table[data-fluent-rtl-dir="rtl"] th[class*="text-left"],
+html.fluent-rtl-active table[data-fluent-rtl-dir="rtl"] td[class*="text-left"] {
+  text-align: start !important;
 }
 
 /* === الروابط === */
@@ -98,14 +109,21 @@ html.fluent-rtl-active a[data-fluent-rtl-dir="rtl"] {
   unicode-bidi: isolate;
 }
 
-/* === منع تأثير على العناصر داخل النص (كود، رياضيات) === */
+/* === منع تأثير على العناصر داخل النص (كود، رياضيات) — استخدام isolate لمنع كسر الأقواس === */
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] code,
-html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] pre,
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] kbd,
-html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] samp {
+html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] samp,
+html.fluent-rtl-active code:not(pre code) {
   direction: ltr;
-  text-align: left;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
+}
+
+html.fluent-rtl-active pre,
+html.fluent-rtl-active pre code,
+html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] pre {
+  direction: ltr !important;
+  text-align: left !important;
+  unicode-bidi: isolate;
 }
 
 /* === الأرقام والرياضيات === */
@@ -113,7 +131,7 @@ html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] .math,
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] .MathJax,
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] .katex {
   direction: ltr;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
 }
 
 /* === النصوص المختلطة (عربي + إنجليزي) === */
@@ -121,5 +139,5 @@ html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [lang="en"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [lang="en-US"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [lang="en-GB"] {
   direction: ltr;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
 }

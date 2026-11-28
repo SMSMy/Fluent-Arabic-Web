@@ -4,24 +4,33 @@
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
   <title>Fluent Arabic Web</title>
-  <!-- CSS مبني محلياً من input.css (بدون CDN — متوافق مع CSP الإضافة) -->
+  <!-- CSS مبني محلياً من input.css (بدون CDN وبدون نداءات شبكة — متوافق مع سياسة الخصوصية) -->
   <link rel="stylesheet" href="popup.css">
-  <!-- أيقونات محلية (بدون إنترنت) -->
-  <link rel="stylesheet" href="fonts/material-symbols-outlined.css">
-  <!-- خطوط نصية: تعمل عبر الشبكة مع fallback محلي كامل -->
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet"/>
 </head>
 <body class="bg-surface text-on-surface font-body-md antialiased overflow-x-hidden w-container-width max-w-full">
+<svg aria-hidden="true" class="hidden" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ico-language" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/></symbol>
+  <symbol id="ico-dark-mode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="ico-light-mode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+  <symbol id="ico-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77 0"/></symbol>
+  <symbol id="ico-public" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></symbol>
+  <symbol id="ico-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="ico-add" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ico-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="ico-doctor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-3z"/><path d="M12 8v6M9 11h6"/></symbol>
+  <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+</svg>
 <div class="relative flex flex-col min-h-[500px] overflow-y-auto w-full pb-20" id="app">
 
   <!-- Header: TopAppBar -->
   <header class="fixed top-0 w-full z-50 backdrop-blur-md bg-surface/80 flex justify-between items-center px-edge-margin h-touch-target border-b border-surface-container/60 shadow-sm">
     <div class="flex items-center gap-3">
-      <span aria-hidden="true" class="material-symbols-outlined text-brand">language</span>
+      <svg aria-hidden="true" class="w-5 h-5 text-brand"><use href="#ico-language"/></svg>
       <h1 class="wordmark text-brand">إجـــادة العربـــيـــة</h1>
     </div>
     <button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface-bright transition-colors active:scale-95 duration-150 ease-in-out text-on-surface-variant" id="themeToggle" aria-label="تبديل المظهر" title="تبديل المظهر">
-      <span aria-hidden="true" class="material-symbols-outlined text-[20px]" id="themeIcon">dark_mode</span>
+      <span aria-hidden="true" class="inline-flex items-center justify-center" id="themeIcon" data-icon="dark_mode"><svg class="w-5 h-5"><use href="#ico-dark-mode"/></svg></span>
     </button>
   </header>
 
@@ -37,7 +46,7 @@
         <span class="text-on-surface-variant/70 text-xs font-technical-data" id="processedCount" style="display:none"></span>
       </div>
       <button class="w-24 h-24 rounded-full flex flex-col items-center justify-center bg-surface-container border-2 border-surface-variant hover:border-brand transition-all duration-300 group focus:outline-none" id="mainToggle" aria-label="تفعيل/تعطيل RTL">
-        <span class="material-symbols-outlined text-[40px] text-on-surface-variant group-hover:text-brand mb-1 transition-colors">power_settings_new</span>
+        <svg aria-hidden="true" class="w-10 h-10 text-on-surface-variant group-hover:text-brand mb-1 transition-colors icon-svg"><use href="#ico-power"/></svg>
         <span class="font-label-md text-label-md text-on-surface-variant group-hover:text-brand transition-colors" id="toggleText">تفعيل RTL</span>
       </button>
       <span class="text-body-sm font-body-sm text-soft-gray text-center max-w-[200px]" id="powerHint">اضغط للتفعيل</span>
@@ -47,7 +56,7 @@
     <section class="glass-panel rounded-xl p-4 flex flex-col gap-3">
       <div class="flex items-center justify-between border-b border-surface-variant pb-2">
         <div class="flex items-center gap-2 text-brand">
-          <span class="material-symbols-outlined text-[18px]">public</span>
+          <svg aria-hidden="true" class="w-[18px] h-[18px]"><use href="#ico-public"/></svg>
           <span class="font-technical-data text-technical-data text-on-surface font-semibold" dir="ltr" id="siteHostname">—</span>
         </div>
       </div>
@@ -108,12 +117,12 @@
 
       <div class="flex flex-col gap-2 p-3 rounded-lg bg-surface-container-high">
         <details class="group">
-          <summary class="font-label-md text-label-md cursor-pointer list-none flex items-center justify-between">المواقع المسموحة <span class="material-symbols-outlined text-[18px] group-open:rotate-180 transition-transform">expand_more</span></summary>
+          <summary class="font-label-md text-label-md cursor-pointer list-none flex items-center justify-between">المواقع المسموحة <svg aria-hidden="true" class="w-[18px] h-[18px] group-open:rotate-180 transition-transform"><use href="#ico-expand"/></svg></summary>
           <div class="mt-2 flex flex-col gap-2">
             <div class="flex gap-2">
               <input class="flex-1 bg-surface border border-surface-variant rounded px-2 h-8 text-on-surface font-technical-data focus:border-brand outline-none" dir="ltr" id="whitelistInput" placeholder="example.com" type="text" aria-label="إضافة موقع للقائمة البيضاء"/>
               <button class="w-8 h-8 rounded bg-brand text-white flex items-center justify-center hover:bg-brand/90 transition-colors" id="addWhitelistBtn" aria-label="إضافة">
-                <span class="material-symbols-outlined text-[18px]">add</span>
+                <svg aria-hidden="true" class="w-[18px] h-[18px]"><use href="#ico-add"/></svg>
               </button>
             </div>
             <div class="flex flex-col gap-1 max-h-24 overflow-y-auto" id="whitelistContainer"></div>
@@ -123,12 +132,12 @@
 
       <div class="flex flex-col gap-2 p-3 rounded-lg bg-surface-container-high">
         <details class="group">
-          <summary class="font-label-md text-label-md cursor-pointer list-none flex items-center justify-between text-danger-rose">المواقع الممنوعة <span class="material-symbols-outlined text-[18px] group-open:rotate-180 transition-transform">expand_more</span></summary>
+          <summary class="font-label-md text-label-md cursor-pointer list-none flex items-center justify-between text-danger-rose">المواقع الممنوعة <svg aria-hidden="true" class="w-[18px] h-[18px] group-open:rotate-180 transition-transform"><use href="#ico-expand"/></svg></summary>
           <div class="mt-2 flex flex-col gap-2">
             <div class="flex gap-2">
               <input class="flex-1 bg-surface border border-surface-variant rounded px-2 h-8 text-on-surface font-technical-data focus:border-danger-rose outline-none" dir="ltr" id="blacklistInput" placeholder="example.com" type="text" aria-label="إضافة موقع للقائمة السوداء"/>
               <button class="w-8 h-8 rounded bg-danger-rose text-white flex items-center justify-center hover:bg-danger-rose/90 transition-colors" id="addBlacklistBtn" aria-label="إضافة">
-                <span class="material-symbols-outlined text-[18px]">add</span>
+                <svg aria-hidden="true" class="w-[18px] h-[18px]"><use href="#ico-add"/></svg>
               </button>
             </div>
             <div class="flex flex-col gap-1 max-h-24 overflow-y-auto" id="blacklistContainer"></div>
@@ -145,24 +154,24 @@
 
       <div class="grid grid-cols-2 gap-2">
         <button class="flex items-center justify-center gap-2 h-10 rounded-lg bg-brand hover:bg-brand/90 text-white font-label-md transition-colors group" id="pickElementBtn" title="يفتح نافذة التقاط في الصفحة — اضغط على العنصر المعوج">
-          <span class="material-symbols-outlined text-[18px] group-hover:scale-110 transition-transform">my_location</span>التقاط عنصر
+          <svg aria-hidden="true" class="w-[18px] h-[18px] group-hover:scale-110 transition-transform"><use href="#ico-target"/></svg>التقاط عنصر
         </button>
         <button class="flex items-center justify-center gap-2 h-10 rounded-lg bg-transparent border-2 border-brand text-brand hover:bg-brand/10 font-label-md transition-colors group" id="doctorBtn" title="يشخّص لماذا تعمل أو لا تعمل الإضافة في هذه الصفحة">
-          <span class="material-symbols-outlined text-[18px] group-hover:scale-110 transition-transform">health_and_safety</span>طبيب الموقع
+          <svg aria-hidden="true" class="w-[18px] h-[18px] group-hover:scale-110 transition-transform"><use href="#ico-doctor"/></svg>طبيب الموقع
         </button>
       </div>
 
-      <div class="p-3 rounded-lg bg-surface-container-lowest border border-surface-variant font-technical-data text-technical-data text-soft-gray whitespace-pre-wrap max-h-32 overflow-y-auto" id="doctorOutput" style="display:none"></div>
+      <div class="p-3 rounded-lg bg-surface-container-lowest border border-surface-variant font-technical-data text-technical-data text-soft-gray whitespace-pre-wrap max-h-40 overflow-y-auto" id="doctorOutput" style="display:none"></div>
 
       <div class="flex flex-col gap-2 p-3 rounded-lg bg-surface-container-high border border-surface-variant" id="selectorsBlock" style="display:none">
         <div class="flex items-center justify-between mb-1">
           <h3 class="font-label-md text-label-md">المحددات المخصصة</h3>
           <div class="flex items-center gap-2">
             <button class="text-xs text-soft-gray hover:text-brand flex items-center gap-0.5 transition-colors" id="exportSelectorsBtn" title="تصدير محددات هذا الموقع كملف JSON">
-              <span class="material-symbols-outlined text-[14px]">download</span>تصدير
+              <svg aria-hidden="true" class="w-[14px] h-[14px]"><use href="#ico-download"/></svg>تصدير
             </button>
             <button class="text-xs text-soft-gray hover:text-brand flex items-center gap-0.5 transition-colors" id="importSelectorsBtn" title="استيراد محددات لهذا الموقع">
-              <span class="material-symbols-outlined text-[14px]">upload</span>استيراد
+              <svg aria-hidden="true" class="w-[14px] h-[14px]"><use href="#ico-upload"/></svg>استيراد
             </button>
             <input accept=".json" id="importSelectorsFile" style="display:none" type="file"/>
           </div>
@@ -171,7 +180,7 @@
         <div class="flex gap-2">
           <input class="flex-1 bg-surface border border-surface-variant rounded px-2 h-8 text-on-surface font-technical-data focus:border-brand outline-none" dir="ltr" id="selectorInput" placeholder=".class, #id" type="text" aria-label="إضافة محدد يدوي"/>
           <button class="w-8 h-8 rounded bg-brand text-white flex items-center justify-center hover:bg-brand/90 transition-colors" id="addSelectorBtn" aria-label="إضافة محدد">
-            <span class="material-symbols-outlined text-[18px]">add</span>
+            <svg aria-hidden="true" class="w-[18px] h-[18px]"><use href="#ico-add"/></svg>
           </button>
         </div>
       </div>
@@ -185,16 +194,16 @@
   <footer class="w-full mt-section-gap mb-4 flex flex-col items-center gap-2 px-edge-margin pb-4 text-soft-gray font-body-sm text-body-sm">
     <div class="flex gap-4 mb-2">
       <button class="hover:text-on-surface transition-colors flex items-center gap-1 opacity-80 hover:opacity-100" id="exportBtn">
-        <span class="material-symbols-outlined text-[14px]">download</span>تصدير
+        <svg aria-hidden="true" class="w-[14px] h-[14px]"><use href="#ico-download"/></svg>تصدير
       </button>
       <button class="hover:text-on-surface transition-colors flex items-center gap-1 opacity-80 hover:opacity-100" id="importBtn">
-        <span class="material-symbols-outlined text-[14px]">upload</span>استيراد
+        <svg aria-hidden="true" class="w-[14px] h-[14px]"><use href="#ico-upload"/></svg>استيراد
       </button>
       <input accept=".json" id="importFile" style="display:none" type="file"/>
     </div>
     <div class="flex gap-4">
       <a class="text-soft-gray hover:text-danger-rose transition-colors opacity-80 hover:opacity-100 underline decoration-surface-variant underline-offset-2" href="#" id="resetBtn" title="إعادة تعيين جميع الإعدادات">إعادة تعيين الإعدادات</a>
-      <span id="logoVersion">v4.3.0</span>
+      <span id="logoVersion">v4.4.0</span>
     </div>
   </footer>
 </div>

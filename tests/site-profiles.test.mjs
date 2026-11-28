@@ -26,13 +26,19 @@ test('DeepSeek Harness: 127.0.0.1 و localhost', () => {
   assert.equal(siteProfiles.getProfile('localhost').id, 'dsh');
 });
 
-test('Copilot / Discord / Notion', () => {
+test('Copilot / Notion / NotebookLM وإزالة Discord بالكامل', () => {
   assert.equal(siteProfiles.getProfile('copilot.microsoft.com').id, 'copilot');
   assert.equal(siteProfiles.getProfile('www.copilot.microsoft.com').id, 'copilot');
-  assert.equal(siteProfiles.getProfile('discord.com').id, 'discord');
-  assert.equal(siteProfiles.getProfile('canary.discord.com').id, 'discord');
+  assert.equal(siteProfiles.getProfile('copilot.com').id, 'copilot');
   assert.equal(siteProfiles.getProfile('notion.so').id, 'notion');
   assert.equal(siteProfiles.getProfile('www.notion.so').id, 'notion');
+  assert.equal(siteProfiles.getProfile('notion.com').id, 'notion');
+  assert.equal(siteProfiles.getProfile('notebooklm.google.com').id, 'notebooklm');
+  assert.equal(siteProfiles.getProfile('notebook.google.com').id, 'notebooklm');
+  // إزالة Discord بالكامل بناءً على طلب المستخدم
+  assert.equal(siteProfiles.getProfile('discord.com'), null);
+  assert.equal(siteProfiles.getProfile('canary.discord.com'), null);
+  assert.equal(siteProfiles.getProfile('ptb.discord.com'), null);
 });
 
 test('المواقع القديمة لا تزال تعمل', () => {
@@ -73,7 +79,7 @@ test('AI Studio profile يغطي بنية composer الحية (ms-prompt-box)', 
 });
 
 test('كل profiles البث الحي عليها streaming: true', () => {
-  for (const host of ['chatgpt.com', 'claude.ai', 'gemini.google.com', 'grok.com', 'aistudio.google.com', 'copilot.microsoft.com', 'discord.com', '127.0.0.1']) {
+  for (const host of ['chatgpt.com', 'claude.ai', 'gemini.google.com', 'grok.com', 'aistudio.google.com', 'perplexity.ai', 'chat.deepseek.com', 'copilot.microsoft.com', 'copilot.com', '127.0.0.1']) {
     const p = siteProfiles.getProfile(host);
     assert.equal(p.streaming, true, `${host} يجب أن يكون streaming`);
   }

@@ -1,6 +1,6 @@
 {
   "name": "fluent-arabic-web",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "Fluent Arabic Web — إضافة متصفح لتصحيح اتجاه النصوص العربية (RTL). اختبارات آلية على صفحات ثابتة.",
   "private": true,
   "type": "module",

@@ -24,7 +24,7 @@ html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="counter"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="stat"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="metric"] {
   direction: ltr;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
 }
 
 /* === إصلاح التواريخ === */
@@ -34,7 +34,7 @@ html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="time-"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="timestamp"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="datetime"] {
   direction: ltr;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
 }
 
 /* === إصلاح عناوين URL (فقط داخل الروابط) === */
@@ -47,7 +47,7 @@ html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="username"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="user-handle"],
 html.fluent-rtl-active [data-fluent-rtl-dir="rtl"] [class*="screen-name"] {
   direction: ltr;
-  unicode-bidi: embed;
+  unicode-bidi: isolate;
 }
 
 /* === إصلاح Hashtags === */
